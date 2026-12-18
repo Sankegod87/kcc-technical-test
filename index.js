@@ -112,3 +112,46 @@ exports.autoCallSheets = functions.pubsub.schedule("every 60 minutes").timeZone(
   console.log(`Call sheets sent: ${count} for ${key}`);
   return null;
 });
+
+// Special events: email each assigned crew member (or everyone if none chosen) once, from 48 hours before the event.
+exports.eventReminders = functions.pubsub.schedule("every 60 minutes").timeZone(TZ).onRun(async () => {
+  const readKey = async (key, dflt) => {
+    const s = await admin.firestore().doc("data/" + key).get();
+    if (!s.exists) return dflt;
+    try { return JSON.parse(s.data().p); } catch (e) { return dflt; }
+  };
+  const settings = await readKey("settings", {});
+  if (!settings.autoCallSheets) return null;
+  const events = await readKey("specialEvents", []), techs = await readKey("technicians", []);
+  const now = Date.now();
+  const due = events.filter((e) => e.date && now >= e.date - 48 * 36e5 && now <= e.date + 12 * 36e5);
+  if (!due.length) return null;
+  const sentRef = admin.firestore().doc("private/server-sent");
+  const sent = ((await sentRef.get()).data() || {});
+  const kccEmail = require("./kcc-email.js");
+  let count = 0;
+  for (const ev of due) {
+    const when = new Date(ev.date).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" });
+    const ids = (ev.crew || []).length ? ev.crew : techs.filter((t) => t.active !== false).map((t) => t.id);
+    for (const id of ids) {
+      const t = techs.find((x) => x.id === id);
+      const mark = `ev_${ev.id}_${ev.date}_${id}`;
+      if (!t || !t.email || sent[mark]) continue;
+      const role = ev.roles && ev.roles[id];
+      const rows = [["Event", ev.title], ["Date", when], ["Time", ev.time ? ev.time + (ev.endTime ? " to " + ev.endTime : "") : ""], ["Where", ev.location || ""], ["Your role", role || ""]].filter((r) => r[1]);
+      const html = kccEmail.notice({ name: t.name, tone: "blue", badge: "Event reminder", headline: ev.title + " is coming up", rows, body: [ev.notes, ev.rundown ? "Rundown:\n" + ev.rundown : ""].filter(Boolean).join("\n\n"), appUrl: process.env.APP_URL || "" });
+      try {
+        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ service_id: EJ_SERVICE, template_id: EJ_TEMPLATE, user_id: process.env.EMAILJS_PUBLIC_KEY, accessToken: process.env.EMAILJS_PRIVATE_KEY,
+            template_params: { to_email: t.email, to_name: t.name, subject: "Reminder: " + ev.title + " (" + when + ")", message: "", html, fixture_name: ev.title, fixture_id: ev.id, bulb_type: when, reported_by: "KCC Technical" } }),
+        });
+        if (!res.ok) throw new Error(`EmailJS ${res.status}: ${await res.text()}`);
+        sent[mark] = Date.now(); count++;
+      } catch (err) { console.error(`Event reminder failed for ${t.name}:`, err.message); }
+    }
+  }
+  if (count) await sentRef.set(sent, { merge: true });
+  console.log(`Event reminders sent: ${count}`);
+  return null;
+});

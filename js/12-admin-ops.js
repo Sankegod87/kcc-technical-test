@@ -207,6 +207,7 @@ function openAddSpecialEventModal(id){
         ${stations.map(st=>`<option value="${esc(st.name)}" ${roles[t.id]===st.name?'selected':''}>${st.icon} ${esc(st.name)}</option>`).join('')}
       </select>
     </div>`).join('');
+  const nf=document.getElementById('se-notify'); if(nf) nf.checked=false;
   document.getElementById('se-modal-title').textContent = r ? '✏️ Edit Special Event' : '⭐ Add Special Event';
   document.getElementById('se-delete-btn').style.display = r ? '' : 'none';
   document.getElementById('m-addSpecialEvent').style.display='flex';
@@ -236,8 +237,10 @@ function saveSpecialEvent(){
   const idx=id?db.specialEvents.findIndex(x=>x.id===id):-1;
   if(idx>-1)db.specialEvents[idx]=entry;else db.specialEvents.push(entry);
   logAudit('Special Event Saved',title);
+  const wantMail=!!(document.getElementById('se-notify')&&document.getElementById('se-notify').checked);
   save();document.getElementById('m-addSpecialEvent').style.display='none';renderSchedule();
   toast(id?'Event updated':'Event added','success');
+  if(wantMail&&typeof emailEventCrew==='function') emailEventCrew(entry,!!id);
 }
 function deleteSpecialEvent(id){
   if(!isAdmin())return;if(!confirm('Delete this special event?'))return;

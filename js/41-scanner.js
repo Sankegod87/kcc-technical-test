@@ -10,8 +10,10 @@
       o.frequency.value=ok?1200:300; g.gain.value=.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+(ok?.08:.25)); }catch(e){}
   }
   function kind(code){
+    if(typeof stFind==='function'){ const sa=stFind(code); if(sa) return 'Storage '+sa.name; }
     if(typeof ssFind==='function'){ const h=ssFind(code); if(h) return h.type==='fixture'?'Fixture '+h.obj.name:'Gear '+(h.obj.name||h.obj.id); }
     const b=(db.bulbRegistry||[]).find(x=>x.bulbId===code); if(b) return 'Bulb '+b.bulbType;
+    const bi=(db.inventory||[]).find(x=>String(x.bulbType).toUpperCase()===code); if(bi) return 'Bulb stock '+bi.bulbType;
     return '';
   }
   function paintLog(){
@@ -21,7 +23,7 @@
   }
   window.scanSubmitTyped=function(){
     const inp=document.getElementById('manualId'); if(!inp) return;
-    const code=(inp.value||'').trim().toUpperCase().replace(/[\r\n\t]/g,''); if(!code) return;
+    let code=(inp.value||'').trim().replace(/[\r\n\t]/g,''); const sm=/storage=([^&#\s]+)/i.exec(code); if(sm) code=decodeURIComponent(sm[1]); code=code.toUpperCase(); if(!code) return;
     const what=kind(code);
     window._scanLog.unshift({code,what,t:Date.now()}); window._scanLog=window._scanLog.slice(0,30);
     beep(!!what); paintLog();

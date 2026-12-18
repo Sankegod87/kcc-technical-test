@@ -611,6 +611,25 @@ function _erMediaDrop(e){
   if(e.dataTransfer&&e.dataTransfer.files)_erMediaAdd(e.dataTransfer.files);
 }
 function _erMediaRemove(i){_erMediaList.splice(i,1);_erRenderMediaPreview();}
+function erCatsChanged(){
+  const on=v=>!!document.querySelector('#er-cat-group input[value="'+v+'"]:checked');
+  const any=document.querySelectorAll('#er-cat-group input[type=checkbox]:checked').length>0;
+  const sh=(id,v)=>{const el=document.getElementById(id);if(el)el.style.display=v?'':'none';};
+  sh('er-band',on('AV Equipment')); sh('er-slides',on('Slides / Presentation'));
+  sh('er-op',window._erWho==='venue'&&any);
+}
+// Extra event details (rehearsal, run sheet, band, slides, outside gear, operator). Hidden sections are not sent.
+function erCollectPlan(cats){
+  const g=id=>document.getElementById(id), val=id=>(g(id)&&g(id).value||'').trim(), ck=id=>!!(g(id)&&g(id).checked), vis=id=>g(id)&&g(id).style.display!=='none';
+  const p={};
+  if(ck('er-reh-on')&&(val('er-reh-date')||val('er-reh-start'))) p.rehearsal={date:val('er-reh-date'),start:val('er-reh-start'),end:val('er-reh-end')};
+  if(val('er-runsheet')) p.runSheet=val('er-runsheet');
+  if(cats.includes('AV Equipment')&&ck('er-band-on')) p.band={singers:parseInt(val('er-band-singers'),10)||0,monitors:val('er-band-monitors'),instruments:val('er-band-inst')};
+  if(cats.includes('Slides / Presentation')){const sl={songs:val('er-sl-songs'),lowerThirds:val('er-sl-lt'),countdown:ck('er-sl-count'),videos:ck('er-sl-videos')};if(sl.songs||sl.lowerThirds||sl.countdown||sl.videos)p.slides=sl;}
+  if(ck('er-out-on')&&val('er-out-what')) p.outsideGear=val('er-out-what');
+  if(vis('er-op')){const r=document.querySelector('input[name="er-op"]:checked');if(r)p.operator=r.value;}
+  return Object.keys(p).length?p:null;
+}
 window._erWho='ministry';
 function erWho(v){
   window._erWho=v==='venue'?'venue':'ministry';
@@ -621,6 +640,7 @@ function erWho(v){
   document.getElementById('er-location-label').textContent=venue?'Venue / room booked':'Where?';
   document.querySelectorAll('.venue-only').forEach(el=>el.style.display=venue?'':'none');
   if(venue) erAgreementInit();
+  erCatsChanged();
 }
 window._erSig={mode:'typed',dirty:false,init:false};
 function erAgreementInit(){
@@ -655,6 +675,10 @@ function erSigClear(silent){
 function resetExternalRequestForm(){
   ['er-name','er-dept','er-contact','er-email','er-eventdate','er-start','er-end','er-location','er-type','er-details','er-attendance','er-bookingref'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.querySelectorAll('#er-cat-group input[type=checkbox]').forEach(cb=>cb.checked=false);
+  ['er-reh-date','er-reh-start','er-reh-end','er-runsheet','er-band-singers','er-band-monitors','er-band-inst','er-sl-songs','er-sl-lt','er-out-what'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['er-reh-on','er-band-on','er-sl-count','er-sl-videos','er-out-on'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=false;});
+  document.querySelectorAll('input[name="er-op"]').forEach(r=>r.checked=false);
+  ['er-reh-body','er-band-body','er-out-body','er-mics-wrap'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
   _erMediaList=[];_erRenderMediaPreview();
   document.getElementById('extReq-status').textContent='';
   const hint=document.getElementById('er-datehint');if(hint)hint.style.display='none';
@@ -689,6 +713,10 @@ async function submitExternalRequest(){
   if(!email&&!contact){fail('Please add an email or phone number so we can follow up.');return;}
   if(email&&!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email)){fail('That email address does not look right.');return;}
   if(!details){fail('Please describe what you need.');return;}
+  const micSel=document.getElementById('er-mics'), micN=(cats.includes('AV Equipment')&&micSel)?parseInt(micSel.value,10)||0:0;
+  const detailsFull=details+(micN>=1&&micN<=7?'\n\nMics needed: '+micN:'');
+  const plan=erCollectPlan(cats);
+  if(window._erWho==='venue'&&cats.length&&!(plan&&plan.operator)){fail('Please tell us who will run our equipment.');return;}
   let agreement=null;
   if(window._erWho==='venue'){
     const signerName=(document.getElementById('er-signname').value||'').trim();
@@ -698,6 +726,9 @@ async function submitExternalRequest(){
     if(window._erSig.mode==='drawn'&&!window._erSig.dirty){fail('Please draw your signature, or choose to sign with your typed name.');return;}
     agreement={version:(window.KCC_AGREEMENT||{}).VERSION,accepted:true,authorised:true,signerName,method:window._erSig.mode,signature:window._erSig.mode==='drawn'?document.getElementById('er-sig-canvas').toDataURL('image/png'):'',ua:(navigator.userAgent||'').slice(0,200)};
   }
+  const fileLinks=(document.getElementById('er-links')?document.getElementById('er-links').value:'').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
+  if(fileLinks.length>5){fail('Please share up to 5 links.');return;}
+  if(fileLinks.some(x=>!/^https:\/\/[^\s<>"']+$/i.test(x)||x.length>300)){fail('Each file link must start with https://');return;}
   if(name.length>80||dept.length>80||details.length>2000||contact.length>120||email.length>120||location.length>120){fail('One of the answers is too long. Please shorten it.');return;}
   if(!window._kccSubmitRequest){fail('Cannot reach the server. Please try again in a moment.');return;}
   // The server checks length, images and rate limits again; this device only blocks quick repeats.
@@ -711,14 +742,16 @@ async function submitExternalRequest(){
     const g=id=>document.getElementById(id), av=g('er-av-on')&&g('er-av-on').checked?{layout:g('er-av-layout').value,lighting:g('er-av-lighting').value,
       handMics:parseInt(g('er-av-hand').value,10)||0,headMics:parseInt(g('er-av-head').value,10)||0,loadIn:g('er-av-loadin').value,soundCheck:g('er-av-check').value,tearDown:g('er-av-tear').value,
       dayName:g('er-av-dayname').value.trim(),dayPhone:g('er-av-dayphone').value.trim(),slides:g('er-av-slides').checked,playback:g('er-av-playback').checked,band:g('er-av-band').checked,laptop:g('er-av-tv').checked,notes:g('er-av-notes').value.trim()}:null;
-    const res=await window._kccSubmitRequest({name,dept,contact,email,details,cats,eventType,startTime,endTime,location,requesterType,attendance,bookingRef,agreement,av,
-      neededBy:dateVal?new Date(dateVal+'T12:00:00').getTime():null,
+    const res=await window._kccSubmitRequest({name,dept,contact,email,details:detailsFull,cats,eventType,startTime,endTime,location,requesterType,attendance,bookingRef,agreement,av,plan,
+      neededBy:dateVal?new Date(dateVal+'T12:00:00').getTime():null,fileLinks,
       photos:_erMediaList.slice(0,3).filter(safeImg)});
     try{localStorage.setItem('kcc_ext_last',String(Date.now()));}catch(e){}
     const out=(res&&res.data)||res||{};
     const ref=out.ref;
     window._erLast=agreement?{ref,requesterDept:dept,requesterName:name,requesterEmail:email,requesterContact:contact,eventType,neededBy:dateVal?new Date(dateVal+'T12:00:00').getTime():null,startTime,endTime,location,attendance,bookingRef,agreement:Object.assign({},agreement,{signedAt:out.signedAt||Date.now(),hash:out.hash||''})}:null;
     const saveBtn=document.getElementById('er-save-copy');if(saveBtn)saveBtn.style.display=agreement?'':'none';
+    const upBox=document.getElementById('er-success-upload');if(upBox){const u=String(out.uploadUrl||'');const okU=/^https:\/\/(drive|docs)\.google\.com\//i.test(u);const hasTok=!!out.uploadToken;upBox.style.display=(okU||hasTok)?'':'none';const lk=document.getElementById('er-success-upload-link');if(lk){lk.style.display=okU?'inline-block':'none';if(okU)lk.href=u;}}
+    window._erUp={ref:out.ref,token:out.uploadToken||''};const dz=document.getElementById('er-drop');if(dz)dz.style.display=(out.uploadToken&&okUp(out))?'':'none';
     const refEl=document.getElementById('er-success-ref');if(refEl)refEl.textContent=ref?'Reference: '+ref:'';
     const msgEl=document.getElementById('er-success-msg');if(msgEl)msgEl.textContent='The tech team has been notified and will follow up with you.'+(email?' We also sent a confirmation to '+email+'.':'');
     document.getElementById('extReq-form').style.display='none';
@@ -1568,3 +1601,28 @@ function gdCheckout(){
 function gdLogService(){
   const id=window._gdId; closeM('gearDetail'); openM_addMaintEntry(); document.getElementById('me-item').value=id;
 }
+
+// Drop zone on the request success screen: each file goes straight to this request's Drive folder.
+function okUp(out){return !!(out&&out.uploadToken&&out.ref);}
+(function(){
+  function put(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);x.upload.onprogress=e=>{if(e.lengthComputable)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>(x.status>=200&&x.status<300)?res():rej(new Error('Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Upload failed. Check your connection.'));x.send(file);});}
+  async function send(files){
+    const u=window._erUp,list=document.getElementById('er-drop-list');if(!u||!u.token||!list)return;
+    for(const f of Array.from(files)){
+      const row=document.createElement('div');row.textContent=f.name+' …';list.appendChild(row);
+      try{
+        const r=await window._kccStartUpload({ref:u.ref,token:u.token,name:f.name,size:f.size,type:f.type,origin:location.origin});
+        const out=(r&&r.data)||r||{};if(!out.url||!/^https:\/\/[^\s]+$/i.test(out.url))throw new Error('Could not start the upload');
+        await put(out.url,f,p=>{row.textContent=f.name+' '+p+'%';});
+        row.textContent='✓ '+f.name;
+      }catch(e){row.textContent='✗ '+f.name+' — '+((e&&e.message)||'failed').replace(/^.*?:\s*/,'').slice(0,120);}
+    }
+  }
+  document.addEventListener('DOMContentLoaded',()=>{
+    const dz=document.getElementById('er-drop'),inp=document.getElementById('er-drop-input');if(!dz||!inp)return;
+    dz.addEventListener('click',()=>inp.click());inp.addEventListener('change',()=>{send(inp.files);inp.value='';});
+    ['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.style.background='rgba(128,128,128,.12)';}));
+    ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.style.background='';}));
+    dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files)send(e.dataTransfer.files);});
+  });
+})();

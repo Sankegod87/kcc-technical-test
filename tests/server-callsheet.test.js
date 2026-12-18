@@ -30,4 +30,12 @@ const idx = require(path.join(__dirname, '..', 'index.js'));
     assert.ok(a.html.includes(need), 'html is missing: ' + need);
   assert.ok(!a.html.includes('<b>,'), 'names are escaped');
   console.log('server call sheet: all checks passed');
+  // special event reminders: 1 day before, no crew chosen = everyone with an email, and only once
+  const before = sent.length; Date.now = () => Date.UTC(2026, 10, 14, 3);
+  await idx.eventReminders(); await idx.eventReminders(); Date.now = realNow;
+  const ev = sent.slice(before); assert.strictEqual(ev.length, 2, 'one reminder per person, not repeated');
+  const r = ev[0].template_params; assert.ok(/Reminder: Christmas concert/.test(r.subject)); assert.ok(r.html.includes('Sanctuary') && r.html.includes('7 PM'));
+  Date.now = () => Date.UTC(2026, 10, 20); const n2 = sent.length; await idx.eventReminders(); Date.now = realNow;
+  assert.strictEqual(sent.length, n2, 'nothing sent long after the event');
+  console.log('server event reminders: all checks passed');
 })().catch((e) => { Date.now = realNow; console.error('FAIL', e.message); process.exit(1); });

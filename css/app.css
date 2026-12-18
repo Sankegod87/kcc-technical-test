@@ -956,3 +956,11 @@ svg.ic{width:1.1em;height:1.1em;vertical-align:-.18em;flex-shrink:0;display:inli
 @media print{body>*:not(#rq-agr){display:none!important}#rq-agr{position:static!important;background:#fff}.rq-agr-bar{display:none}.rq-agr-doc{box-shadow:none;margin:0;max-width:none;padding:0}}
 
 .rq-av{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--s2);font-size:12px;line-height:1.6}.rq-av b{display:block;margin-bottom:2px}.rq-av span{color:var(--dim2);display:inline-block;min-width:96px}
+
+/* Tech request form: extra sections */
+.er2-notice{background:#2A230F;border:1px solid #E0A52666;color:#F2D38A;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:16px;line-height:1.45}
+.er2-sub{margin-top:14px;padding:14px;border:1px solid #2A3A34;border-radius:12px;background:#111916}
+.er2-sub h4{margin:0 0 10px;font-size:14px;color:#E8F0EC}
+.er2-radios{display:flex;flex-direction:column;gap:8px}
+.er2-radios label{display:flex;gap:8px;align-items:flex-start;font-size:14px;text-transform:none;letter-spacing:0;font-weight:600;color:#E8F0EC;cursor:pointer}
+.er2-radios input{width:auto;margin-top:3px;accent-color:var(--amber)}

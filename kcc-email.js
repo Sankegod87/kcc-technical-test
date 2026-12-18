@@ -122,6 +122,16 @@
     return [['AV: stage layout', av.layout], ['AV: lighting', av.lighting], ['AV: mics', mics], ['AV: also needs', extras], ['AV: setup from', t12(av.loadIn)], ['AV: sound check', t12(av.soundCheck)],
       ['AV: out by', t12(av.tearDown)], ['AV: day-of contact', [av.dayName, av.dayPhone].filter(Boolean).join(' \u00B7 ')], ['AV: notes', av.notes]].filter(function (x) { return x[1]; });
   }
+  var OPERATOR = { kcc: 'KCC tech operator', 'own-trained': 'Their own person (trained by KCC)', 'own-training': 'Their own person (needs training first)' };
+  function planRows(p) {
+    if (!p) return [];
+    var t12 = function (v) { var m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+    var reh = p.rehearsal ? [p.rehearsal.date, t12(p.rehearsal.start) + (p.rehearsal.end ? ' – ' + t12(p.rehearsal.end) : '')].filter(function (x) { return x && x.trim(); }).join(' ') : '';
+    var band = p.band ? [p.band.singers ? p.band.singers + ' singer' + (p.band.singers > 1 ? 's' : '') : '', p.band.instruments, p.band.monitors].filter(Boolean).join(' \u00B7 ') || 'Live music' : '';
+    var sl = p.slides ? [p.slides.countdown ? 'Countdown timer' : '', p.slides.videos ? 'Videos to play' : ''].filter(Boolean).join(', ') : '';
+    return [['Who runs our equipment', OPERATOR[p.operator] || ''], ['Rehearsal', reh], ['Band', band], ['Songs', p.slides && p.slides.songs], ['Lower thirds', p.slides && p.slides.lowerThirds], ['Slides extras', sl],
+      ['Outside gear', p.outsideGear], ['Run sheet', p.runSheet]].filter(function (x) { return x[1]; });
+  }
   function reqRows(r, withRef) {
     var rows = [];
     if (withRef && r.ref) rows.push(['Reference', r.ref]);
@@ -138,7 +148,9 @@
     if (r.attendance) rows.push(['Expected attendance', String(r.attendance)]);
     if (r.bookingRef) rows.push(['Booking reference', r.bookingRef]);
     if (r.category) rows.push(['Needs', r.category]);
+    if (r.uploadFolder && r.uploadFolder.url && r.uploadFolder.shared !== false) rows.push(['Upload your files', r.uploadFolder.url]);
     avRows(r.av).forEach(function (x) { rows.push(x); });
+    planRows(r.plan).forEach(function (x) { rows.push(x); });
     return rows.filter(function (x) { return x[1]; });
   }
   function requestSubject(kind, r, status) {
@@ -173,6 +185,6 @@
     return notice({ name: o.name, tone: T[0], badge: T[1], headline: T[2], rows: reqRows(r, true), body: o.note || '', appUrl: '' });
   }
 
-  var api = { requestNew: requestNew, requestReceipt: requestReceipt, requestStatus: requestStatus, requestSubject: requestSubject, schedule: schedule, digest: digest, notice: notice, weatherFor: weatherFor, esc: esc, avRows: avRows };
+  var api = { requestNew: requestNew, requestReceipt: requestReceipt, requestStatus: requestStatus, requestSubject: requestSubject, schedule: schedule, digest: digest, notice: notice, weatherFor: weatherFor, esc: esc, avRows: avRows, planRows: planRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KCC_EMAIL = api;
 })(typeof window !== 'undefined' ? window : this);

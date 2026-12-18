@@ -187,6 +187,7 @@ window._kccApplyAct = (p) => call('kccApplyAct')(p);
 window._kccNoteDel = (p) => call('kccNoteDel')(p);
 window._kccYtLive = (force) => call('kccYtLive')({ force: !!force });
 window._kccSubmitRequest = (p) => call('kccSubmitRequest')(p);
+window._kccStartUpload = (p) => call('kccStartUpload')(p);
 window._kccConfirm = (key) => call('kccConfirm')({ key });
 window._kccConfirmLink = (p) => call('kccConfirmLink')(p);
 window._kccLinks = (key, techIds) => call('kccLinks')({ key, techIds });
@@ -436,6 +437,7 @@ initFirebase();
       <p>Need sound, lights, cameras or slides for a service, event or venue booking? Tell us what you need and the tech team will get back to you.</p>
     </div>
     <div id="extReq-form">
+      <div class="er2-notice">⏰ <b>Please send requests at least 2 weeks before your event.</b> Requests with less notice are marked urgent and we cannot promise a crew.</div>
       <div class="er2-card">
         <div class="er2-step"><span>1</span> About you</div>
         <div class="er2-who" id="er-who">
@@ -464,19 +466,60 @@ initFirebase();
           <div class="er2-f venue-only" style="display:none"><label for="er-bookingref">Booking reference (optional)</label><input id="er-bookingref" maxlength="60" placeholder="Who at KCC booked it, or the booking number"></div>
         </div>
         <div id="er-datehint" class="er2-hint" style="display:none"></div>
+        <div class="er2-sub"><h4>🎛️ Rehearsal or run-through</h4>
+          <label class="er2-checkrow"><input type="checkbox" id="er-reh-on" onchange="document.getElementById('er-reh-body').style.display=this.checked?'':'none'"> <span>We need a rehearsal or run-through before the event</span></label>
+          <div id="er-reh-body" class="er2-grid" style="display:none;margin-top:10px">
+            <div class="er2-f"><label for="er-reh-date">Rehearsal date</label><input id="er-reh-date" type="date"></div>
+            <div class="er2-f"><label for="er-reh-start">Starts</label><input id="er-reh-start" type="time"></div>
+            <div class="er2-f"><label for="er-reh-end">Ends</label><input id="er-reh-end" type="time"></div>
+          </div>
+        </div>
       </div>
 
       <div class="er2-card">
         <div class="er2-step"><span>3</span> What do you need?</div>
         <div id="er-cat-group" class="er2-chips">
-          <label class="er-cat-chip"><input type="checkbox" value="AV Equipment"> 🎤 Sound / mics</label>
-          <label class="er-cat-chip"><input type="checkbox" value="Lighting"> 💡 Lighting</label>
-          <label class="er-cat-chip"><input type="checkbox" value="Camera / Video"> 📷 Cameras / video</label>
-          <label class="er-cat-chip"><input type="checkbox" value="Slides / Presentation"> 📊 Slides / presentation</label>
-          <label class="er-cat-chip"><input type="checkbox" value="IT / Network"> 🌐 IT / network</label>
-          <label class="er-cat-chip"><input type="checkbox" value="Other"> ➕ Other</label>
+          <label class="er-cat-chip"><input type="checkbox" value="AV Equipment" onchange="document.getElementById('er-mics-wrap').style.display=this.checked?'':'none';erCatsChanged()"> 🎤 Sound / mics</label>
+          <label class="er-cat-chip"><input type="checkbox" value="Lighting" onchange="erCatsChanged()"> 💡 Lighting</label>
+          <label class="er-cat-chip"><input type="checkbox" value="Camera / Video" onchange="erCatsChanged()"> 📷 Cameras / video</label>
+          <label class="er-cat-chip"><input type="checkbox" value="Slides / Presentation" onchange="erCatsChanged()"> 📊 Slides / presentation</label>
+          <label class="er-cat-chip"><input type="checkbox" value="IT / Network" onchange="erCatsChanged()"> 🌐 IT / network</label>
+          <label class="er-cat-chip"><input type="checkbox" value="Other" onchange="erCatsChanged()"> ➕ Other</label>
+        </div>
+        <div id="er-mics-wrap" class="er2-f" style="display:none;margin-top:12px"><label for="er-mics">How many mics do you need?</label><select id="er-mics"><option value="">Choose a number</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select><div class="er2-hint">Up to 7. Tell us in the details below if you need more or a special type.</div></div>
+        <div id="er-band" class="er2-sub" style="display:none"><h4>🎸 Band / music</h4>
+          <label class="er2-checkrow"><input type="checkbox" id="er-band-on" onchange="document.getElementById('er-band-body').style.display=this.checked?'':'none'"> <span>There will be live music</span></label>
+          <div id="er-band-body" class="er2-grid" style="display:none;margin-top:10px">
+            <div class="er2-f"><label for="er-band-singers">How many singers?</label><input id="er-band-singers" type="number" min="0" max="30" inputmode="numeric" placeholder="e.g. 3"></div>
+            <div class="er2-f"><label for="er-band-monitors">Monitors</label><select id="er-band-monitors"><option value="">Not sure</option><option>Floor wedges</option><option>In-ear monitors</option><option>None needed</option></select></div>
+            <div class="er2-f er2-wide"><label for="er-band-inst">Instruments</label><input id="er-band-inst" maxlength="200" placeholder="e.g. keys, acoustic guitar, bass, drums"></div>
+          </div>
+        </div>
+        <div id="er-slides" class="er2-sub" style="display:none"><h4>📊 Slides details</h4>
+          <div class="er2-f"><label for="er-sl-songs">Song list (in order)</label><textarea id="er-sl-songs" rows="3" maxlength="1000" placeholder="One song per line, e.g. Way Maker, Goodness of God"></textarea></div>
+          <div class="er2-f" style="margin-top:10px"><label for="er-sl-lt">Speaker names for lower thirds</label><input id="er-sl-lt" maxlength="300" placeholder="e.g. Pastor Ade - Guest speaker"></div>
+          <label class="er2-checkrow" style="margin-top:10px"><input type="checkbox" id="er-sl-count"> <span>Countdown timer before start</span></label>
+          <label class="er2-checkrow"><input type="checkbox" id="er-sl-videos"> <span>We have videos to play (add them on the next page)</span></label>
+        </div>
+        <div id="er-op" class="er2-sub" style="display:none"><h4>🧑‍🔧 Who will run our equipment? *</h4>
+          <div class="er2-radios">
+            <label><input type="radio" name="er-op" value="kcc"> <span>A KCC tech operator (fees may apply)</span></label>
+            <label><input type="radio" name="er-op" value="own-trained"> <span>Our own person, trained by KCC tech</span></label>
+            <label><input type="radio" name="er-op" value="own-training"> <span>Our own person, needs training first</span></label>
+          </div>
+          <div class="er2-hint">Required because you picked some of our equipment above.</div>
         </div>
         <div class="er2-f" style="margin-top:14px"><label for="er-details">Tell us more *</label><textarea id="er-details" placeholder="Describe the event, how many people, what you have in mind, and anything we should know..." style="min-height:110px"></textarea></div>
+        <div class="er2-f" style="margin-top:12px"><label for="er-runsheet">Order of service / run sheet</label><textarea id="er-runsheet" rows="4" maxlength="2000" placeholder="e.g. 10:30 Welcome · 10:35 Worship (4 songs) · 10:55 Announcements · 11:00 Message · 11:45 Close"></textarea><div class="er2-hint">Type it here or add the file on the next page. This is what the crew works from.</div></div>
+        <div class="er2-sub"><h4>🔌 Outside equipment</h4>
+          <label class="er2-checkrow"><input type="checkbox" id="er-out-on" onchange="document.getElementById('er-out-body').style.display=this.checked?'':'none'"> <span>Someone is bringing their own gear (DJ, band, vendor, caterer)</span></label>
+          <div id="er-out-body" style="display:none;margin-top:10px"><div class="er2-f"><label for="er-out-what">What are they bringing, and do they need power?</label><textarea id="er-out-what" rows="2" maxlength="500" placeholder="e.g. DJ with own speakers, needs 2 outlets near the stage"></textarea></div></div>
+        </div>
+        <div class="er2-f" style="margin-top:12px">
+          <label for="er-links">Links to your files (optional)</label>
+          <textarea id="er-links" rows="2" placeholder="Paste a Google Drive, Dropbox or OneDrive link to your slides, songs or videos. One link per line." style="min-height:50px"></textarea>
+          <div style="font-size:12px;opacity:.7;margin-top:4px">Make sure the link lets anyone with it view the file. Please do not share private information.</div>
+        </div>
         <div class="er2-f" style="margin-top:12px">
           <label>Photos or reference (optional)</label>
           <div id="er-media-drop" class="er2-drop" onclick="document.getElementById('er-media-input').click()" ondragover="event.preventDefault();this.style.borderColor='#2DD4A0'" ondragleave="this.style.borderColor=''" ondrop="_erMediaDrop(event)">
@@ -501,6 +544,7 @@ initFirebase();
       </div>
 
       <div id="extReq-status" class="er2-status"></div>
+      <div class="er2-hint" style="margin-bottom:8px">📎 After you press Send, the next page is where you add your files (slides, songs, videos).</div>
       <button class="er2-btn" onclick="submitExternalRequest()">Send request</button>
     </div>
 
@@ -509,6 +553,7 @@ initFirebase();
       <h2>Request sent</h2>
       <p id="er-success-msg">The tech team has been notified and will follow up with you.</p>
       <div id="er-success-ref" class="er2-ref"></div>
+      <div id="er-success-upload" style="display:none;margin-top:14px;text-align:left;border:1px solid rgba(128,128,128,.3);border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:4px">Now add your files</div><div id="er-drop" style="border:2px dashed rgba(128,128,128,.5);border-radius:12px;padding:18px;text-align:center;cursor:pointer;margin-bottom:8px"><div>Drop files here or tap to choose</div><div style="font-size:12px;opacity:.7">Slides, songs, videos. Up to 10 files, 500 MB each.</div><input id="er-drop-input" type="file" multiple style="display:none"></div><div id="er-drop-list" style="font-size:13px;margin-bottom:8px"></div><div style="font-size:13px;opacity:.8;margin-bottom:10px">Add slides, songs or videos to this folder. It is only for your request. Anyone with the link can add files, so please do not share it.</div><a id="er-success-upload-link" class="er2-btn" href="#" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none">Open your upload folder</a></div>
       <button class="er2-btn" id="er-save-copy" style="display:none;margin-top:16px" onclick="erSaveCopy()">📄 Save or print a copy of the agreement</button>
       <button class="er2-btn er2-ghost" onclick="resetExternalRequestForm()">Send another request</button>
     </div>
@@ -1165,6 +1210,7 @@ initFirebase();
       <button class="btn bgh" data-perm="admin" onclick="downloadImportTemplate('gear')">📄 Template</button>
       <button class="btn bgh" data-perm="admin" onclick="openImportModal('gear')">⬆️ Import Gear</button>
       <button class="btn ba" data-perm="admin" onclick="openM('addGearItem')">+ Add Gear Item</button>
+      <button class="btn bgh" onclick="exportGearList()">⬇️ Export asset list</button>
       <button class="btn bb" onclick="openM('checkoutGear')">📤 Check Out</button>
     </div>
   </div>
@@ -1177,6 +1223,7 @@ initFirebase();
     <button class="tab" onclick="coSetTab('gear',this)">Gear Library</button>
     <button class="tab" onclick="coSetTab('incidents',this)">⚠️ Incidents</button>
   </div>
+  <div style="position:relative;margin:10px 0 12px"><input id="co-search" type="search" placeholder="🔍 Search gear by name, asset ID, category or person…" oninput="coSearch()" autocomplete="off" style="width:100%;padding:10px 38px 10px 12px;box-sizing:border-box"><button id="co-search-x" class="btn bgh bsm" onclick="coSearchClear()" style="display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%)" aria-label="Clear search">✕</button></div>
   <div id="co-list"></div>
 </div>
 
@@ -2086,6 +2133,20 @@ initFirebase();
 <script src="js/44-forms.js"></script>
 <script src="js/45-sitewalk.js"></script>
 <script src="js/46-signoff.js"></script>
+<script src="js/47-binder.js"></script>
+<script src="js/48-storage.js"></script>
+<script src="js/49-scan-hub.js"></script>
+<script src="js/50-gear-storage.js"></script>
+<script src="js/51-barcode.js"></script>
+<script src="js/52-request-plan.js"></script>
+<script src="js/54-missing.js"></script>
+<script src="js/55-kiosk.js"></script>
+<script src="js/56-split-units.js"></script>
+<script src="js/57-label-center.js"></script>
+<script src="js/58-whatsapp.js"></script>
+<script src="js/59-audit-plus.js"></script>
+<script src="js/60-event-email.js"></script>
+<script src="js/53-checkout-search.js"></script>
 <script src="js/22-server.js"></script>
 <script src="js/17-gear-training.js"></script>
 
@@ -2731,7 +2792,8 @@ initFirebase();
         </div>
       </div>
     </div>
-    <div class="mf">
+    <div class="mf" style="flex-wrap:wrap">
+      <label id="se-notify-wrap" style="display:flex;align-items:center;gap:8px;width:100%;font-size:13px;margin:0 0 6px"><input type="checkbox" id="se-notify" style="width:auto"> Email the crew about this event when I save</label>
       <button class="btn br bsm" id="se-delete-btn" style="display:none" onclick="deleteSpecialEvent(document.getElementById('se-id').value)">Delete</button>
       <button class="btn bgh" onclick="document.getElementById('m-addSpecialEvent').style.display='none'">Cancel</button>
       <button class="btn ba" onclick="saveSpecialEvent()">Save Event</button>

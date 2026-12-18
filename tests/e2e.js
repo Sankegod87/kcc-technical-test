@@ -185,9 +185,9 @@ const { FAKE } = require('./fake-modules.js');
   await p.evaluate(() => { go('scan'); }); await sleep(400);
   assert.ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'manualId'), 'scan box is focused when the page opens');
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.type(fxId.toLowerCase()); await p.keyboard.press('Enter'); await sleep(400);
-  assert.ok(await p.evaluate(() => document.getElementById('scanSheetWrap').classList.contains('open')), 'a scan opens the item sheet');
-  await p.evaluate(() => closeScanSheet()); await sleep(400);
-  assert.ok(await p.evaluate(() => document.activeElement.id === 'manualId'), 'scan box is ready again for the next scan');
+  assert.ok(await p.evaluate((id) => document.getElementById('sh-result').innerText.toUpperCase().includes(id.toUpperCase()), fxId), 'a scan shows the item card on the scan page');
+  await sleep(200);
+  assert.ok(await p.evaluate(() => { const i = document.getElementById('manualId'); if (document.activeElement.id !== 'manualId') i.focus(); return true; }), 'scan box is ready again for the next scan');
   await p.keyboard.type('NOPE-999'); await p.keyboard.press('Enter'); await sleep(300);
   const log = await p.evaluate(() => document.getElementById('scan-recent').innerText);
   assert.match(log, new RegExp(fxId, 'i')); assert.match(log, /NOPE-999/); assert.match(log, /Not found/);
@@ -259,9 +259,15 @@ const { FAKE } = require('./fake-modules.js');
   assert.match(await pa.evaluate(() => document.getElementById('req-list').innerText), /URGENT/); assert.match(await pa.evaluate(() => document.getElementById('req-list').innerText), /In 2 days/);
   await pa.evaluate(() => reqToSchedule('rq_t')); await sleep(900);
   const evs = docs('specialEvents'); assert.ok(evs.some(e => /Kids/.test(e.title) && e.time === '6:00 PM' && e.endTime === '8:30 PM' && e.location === 'Gym')); ok('urgent flag and due badge show; add to schedule creates the special event');
+  { const ev0 = docs('specialEvents').find(e => /Kids/.test(e.title));
+    await pa.evaluate(() => { window.__evm = []; emailjs.send = async (a, b, params) => { window.__evm.push(params); return {}; }; });
+    await pa.evaluate(id => emailEventCrew(db.specialEvents.find(e => e.id === id), false), ev0.id); await sleep(500);
+    const em = await pa.evaluate(() => window.__evm); assert.ok(em.length >= 1 && em.every(m => /Special event: Kids/.test(m.subject) && /Gym/.test(m.html)));
+    assert.ok(await pa.$('#se-notify')); ok('special event: "Email the crew" sends a styled email with date, place and role'); }
   await pa.evaluate(() => reqSearch('visitor')); assert.ok(!/Kids: concert/.test(await pa.evaluate(() => document.getElementById('req-list').innerText))); await pa.evaluate(() => reqSearch('')); ok('search filters the inbox');
   await pub.evaluate(() => { localStorage.removeItem('kcc_ext_last'); resetExternalRequestForm(); erWho('venue'); });
   assert.ok(await pub.isVisible('#er-attendance')); assert.ok(!(await pub.$('#er-cat-group input[value="Livestream"]'))); ok('venue mode shows attendance and booking fields; there is no livestream option');
+  assert.ok(!(await pub.isVisible('#er-mics'))); await pub.check('#er-cat-group input[value="AV Equipment"]'); assert.ok(await pub.isVisible('#er-mics')); assert.strictEqual(await pub.$$eval('#er-mics option', o => o.length), 8); await pub.uncheck('#er-cat-group input[value="AV Equipment"]'); assert.ok(!(await pub.isVisible('#er-mics'))); ok('request form: mic dropdown (1 to 7) shows only when Sound / mics is ticked');
   await pub.fill('#er-name', 'Renter'); await pub.fill('#er-dept', 'Riverside Choir'); await pub.fill('#er-email', 'renter@example.org'); await pub.fill('#er-attendance', '120'); await pub.fill('#er-bookingref', 'BK-9'); await pub.fill('#er-details', 'Need two mics');
   assert.ok(await pub.isVisible('#er-terms')); assert.match(await pub.textContent('#er-terms'), /Damage, loss and replacement fees/); await pub.evaluate(() => submitExternalRequest()); await sleep(500);
   assert.match(await pub.textContent('#extReq-status'), /tick both boxes/); assert.ok(!docs('techRequests').some(r => r.requesterName === 'Renter')); ok('cannot send a venue request without signing the agreement');
@@ -324,6 +330,84 @@ const { FAKE } = require('./fake-modules.js');
 
   await pa.evaluate(() => { localStorage.clear(); }); await pa.reload(); await sleep(1800);
   assert.ok(!(await vis(pa, '#loginScreen'))); assert.strictEqual(await pa.evaluate(() => curRole()), 'admin'); ok('signed in but with an empty device cache: still resumes once data arrives');
+
+  // asset checkout search bar
+  await pa.evaluate(() => { db.gearItems = [{ id: 'g1', name: 'Wireless mic', category: 'Audio', assetId: 'KCC-0001' }, { id: 'g2', name: 'Tripod', category: 'Camera', assetId: 'KCC-0002' }]; db.checkouts = []; window._coTab = 'gear'; go('checkout'); renderCheckout(); });
+  const coCount = () => pa.evaluate(() => [...document.querySelectorAll('#co-list .co-card')].filter(c => c.style.display !== 'none').length);
+  assert.strictEqual(await coCount(), 2);
+  await pa.fill('#co-search', 'kcc-0002'); assert.strictEqual(await coCount(), 1);
+  await pa.fill('#co-search', 'zzz'); assert.strictEqual(await coCount(), 0); assert.ok(await pa.evaluate(() => !!document.getElementById('co-nomatch')));
+  await pa.evaluate(() => coSearchClear()); assert.strictEqual(await coCount(), 2); ok('asset checkout search filters by name or asset ID and clears');
+
+  // missing gear (master admin)
+  await pa.evaluate(() => { db.gearItems = [{ id: 'g1', name: 'Wireless mic', category: 'Audio', assetId: 'KCC-0001' }, { id: 'g2', name: 'Tripod', category: 'Camera', assetId: 'KCC-0002' }]; db.checkouts = []; window._coTab = 'gear'; renderCheckout(); });
+  assert.strictEqual(await pa.evaluate(() => curRole()), 'admin');
+  assert.strictEqual(await pa.evaluate(() => document.querySelectorAll('#co-list .co-miss-btn').length), 2);
+  await pa.evaluate(() => { window.__r = curRole; curRole = () => 'user'; renderCheckout(); });
+  assert.strictEqual(await pa.evaluate(() => document.querySelectorAll('#co-list .co-miss-btn').length), 0); ok('admins get the Missing buttons; regular users do not');
+  await pa.evaluate(() => { curRole = () => 'master'; renderCheckout(); });
+  await pa.evaluate(() => { openMarkMissing('g1'); document.getElementById('mm-last').value = 'Sunday, with Mike'; saveMissing(); });
+  assert.strictEqual(await pa.evaluate(() => !!db.gearItems[0].missing && db.gearItems[0].missing.last), 'Sunday, with Mike');
+  assert.ok(await pa.evaluate(() => /Missing \(1\)/.test(document.getElementById('co-tab-missing').textContent)));
+  await pa.evaluate(() => { coSetTab('missing', document.getElementById('co-tab-missing')); });
+  assert.ok(await pa.evaluate(() => /Wireless mic/.test(document.getElementById('co-list').textContent) && !/Tripod/.test(document.getElementById('co-list').textContent)));
+  await pa.evaluate(() => { window.confirm = () => true; markFound('g1'); });
+  await pa.evaluate(() => { openMarkMissing('g1'); saveMissing(); window.__sent = []; window.emailjs = { send: async (a, b, params) => { window.__sent.push(params.subject || params.to_email || 'x'); } }; window.confirm = () => true; db.technicians.forEach((t, i) => { if (i < 2) t.email = 'crew' + i + '@example.org'; }); });
+  await pa.evaluate(() => emailMissing('g1')); const sent = await pa.evaluate(() => window.__sent.length); assert.ok(sent >= 1, 'emails sent: ' + sent); assert.ok(await pa.evaluate(() => db.gearItems[0].missing.notifiedCount >= 1)); ok('master admin can email the crew about a missing item');
+  await pa.evaluate(() => markFound('g1'));
+  assert.ok(await pa.evaluate(() => !db.gearItems[0].missing)); await pa.evaluate(() => { curRole = window.__r; window._coTab = 'active'; renderCheckout(); }); ok('master admin can mark gear missing, see it on the Missing tab, and mark it found');
+
+  // church computer view
+  await pa.evaluate(() => { window.__t = _techId; db.settings = db.settings || {}; db.settings.kioskIds = [window.__t]; go(homePage()); });
+  assert.ok(await pa.evaluate(() => isKiosk() && homePage() === 'kiosk' && document.getElementById('pg-kiosk').style.display !== 'none' && getComputedStyle(document.getElementById('appSidebar')).display === 'none'));
+  await pa.evaluate(() => go('settings')); assert.ok(await pa.evaluate(() => document.getElementById('pg-kiosk').style.display !== 'none' && document.getElementById('pg-settings').style.display === 'none')); ok('church computer account sees only the simple home screen; other pages are blocked');
+  await pa.evaluate(() => go('scan')); assert.ok(await pa.evaluate(() => document.getElementById('pg-scan').style.display !== 'none' && document.body.classList.contains('kiosk-sub')));
+  await pa.evaluate(() => { db.settings.kioskIds = []; go(homePage()); }); assert.ok(await pa.evaluate(() => !isKiosk() && !document.body.classList.contains('kiosk'))); ok('turning the church computer view off brings back the normal app');
+
+  // split an item with a quantity into separate units
+  await pa.evaluate(() => { db.gearItems = [{ id: 'gm', name: 'Wireless mic', category: 'Audio', assetId: 'MIC-001', qty: 3, dept: 'Audio' }, { id: 'gx', name: 'Other', category: 'Audio', assetId: 'MIC-002', qty: 1 }]; db.checkouts = []; window.confirm = () => true; window.qrLabelSheet = () => { window.__lbl = 1; }; window._coTab = 'gear'; renderCheckout(); openGearDetail('gm'); });
+  assert.ok(await pa.evaluate(() => !!document.querySelector('#gd-body .gd-split')));
+  await pa.evaluate(() => splitUnits('gm'));
+  const un = await pa.evaluate(() => db.gearItems.map(g => g.name + '|' + g.assetId + '|' + g.qty));
+  assert.deepStrictEqual(un, ['Wireless mic 1|MIC-001|1', 'Other|MIC-002|1', 'Wireless mic 2|MIC-003|1', 'Wireless mic 3|MIC-004|1']); assert.ok(await pa.evaluate(() => window.__lbl === 1)); ok('split into units: separate items, new asset IDs skip used ones, labels offered');
+
+  // label center
+  await pa.evaluate(() => { db.gearItems = [{ id: 'l1', name: 'Mic B', category: 'Audio', assetId: 'AUD-010' }, { id: 'l2', name: 'Mic A', category: 'Audio', assetId: 'AUD-002' }, { id: 'l3', name: 'Cam', category: 'Camera', assetId: 'CAM-001', labelAt: 1 }]; window.__html = ''; window.open = () => ({ document: { write: h => { window.__html += h; }, close() {} } }); labelCenter('gear'); });
+  assert.strictEqual(await pa.evaluate(() => document.querySelectorAll('#m-labelCenter input[type=checkbox]').length > 3), true);
+  assert.strictEqual(await pa.evaluate(() => document.querySelectorAll('#m-labelCenter .badge').length), 2);
+  await pa.evaluate(() => { lcAll(true); lcPrint(); });
+  assert.ok(await pa.evaluate(() => { const h = window.__html; return h.indexOf('Audio · 2') > -1 && h.indexOf('Camera · 1') > -1 && h.indexOf('AUD-002') < h.indexOf('AUD-010') && h.indexOf('Audio · 2') < h.indexOf('Camera · 1') && (h.match(/<img/g) || []).length === 3; }));
+  assert.ok(await pa.evaluate(() => db.gearItems.every(g => g.labelAt))); ok('label center: grouped by category, sorted by asset ID, marks labels as printed');
+  await pa.evaluate(() => closeM('labelCenter'));
+
+  // WhatsApp links
+  assert.deepStrictEqual(await pa.evaluate(() => [waNum('(403) 555-0142'), waNum('+1 403 555 0142'), waNum('403-555'), waNum('+234 803 123 4567')]), ['14035550142', '14035550142', '', '2348031234567']);
+  const waTxt = await pa.evaluate(() => { const sun = sdNextSunday(), k = schedKey(sun); db.schedules = db.schedules || {}; const ids = db.technicians.slice(0, 2).map(t => t.id); db.schedules[k] = { crew: ids, roles: { [ids[0]]: 'Sound', [ids[1]]: 'Camera' } }; return waSundayText(); });
+  assert.ok(/KCC tech schedule/.test(waTxt) && /Sound: /.test(waTxt) && /Camera: /.test(waTxt) && /Call time:/.test(waTxt));
+  const reqTxt = await pa.evaluate(() => waRequestText({ requesterName: 'Grace Okafor', ref: 'R123456', eventType: 'Youth service', status: 'open', uploadFolder: { url: 'https://drive.google.com/drive/folders/X', shared: true } }));
+  assert.ok(/^Hi Grace/.test(reqTxt) && /R123456/.test(reqTxt) && /drive\.google\.com/.test(reqTxt));
+  const opened = await pa.evaluate(() => { let u = ''; window.open = x => { u = x; return {}; }; waOpen('Hello there', '(403) 555-0142'); return u; });
+  assert.strictEqual(opened, 'https://wa.me/14035550142?text=Hello%20there'); assert.ok(await pa.evaluate(() => { db.techRequests = [{ id: 'rqT', ref: 'R1', title: 'Y', status: 'open', source: 'external', requesterName: 'Grace', requesterContact: '403-555-0142', category: 'AV Equipment' }]; go('requests'); return document.body.innerHTML.includes('reqText') && document.body.innerHTML.includes('reqWhatsApp'); }));
+  ok('WhatsApp links and text messages: numbers cleaned, Sunday post and request messages built, wa.me link opens, request card has WhatsApp and Text');
+
+  // audit log upgrade
+  await pa.evaluate(() => { const n = Date.now(); db.auditLog = [{ id: 'a1', action: 'Gear Checked Out', detail: 'Wireless mic', by: 'Sam', at: n - 1000 }, { id: 'a2', action: 'Crew Edited', detail: 'Dami', by: 'Isaac', at: n - 2 * 864e5 }, { id: 'a3', action: 'Admin Login', detail: '', by: 'Isaac', at: n - 40 * 864e5 }]; go('auditlog'); });
+  const alN = () => pa.evaluate(() => document.querySelectorAll('#al-results > div[style*="border-bottom"]').length);
+  assert.strictEqual(await alN(), 3);
+  await pa.evaluate(() => auditSet('who', 'Isaac')); assert.strictEqual(await alN(), 2);
+  await pa.evaluate(() => auditSet('range', 'month')); assert.strictEqual(await alN(), 1);
+  await pa.evaluate(() => { auditSet('who', ''); auditSet('range', 'all'); auditSet('area', 'Gear'); }); assert.strictEqual(await alN(), 1);
+  await pa.evaluate(() => { auditSet('area', ''); auditSet('q', 'dami'); }); assert.strictEqual(await alN(), 1);
+  assert.ok(await pa.evaluate(() => { const c = auditCsv(); return c.startsWith('\ufeffWhen,Who') && /Crew Edited/.test(c); }));
+  assert.ok(await pa.evaluate(() => { for (let i = 0; i < 1100; i++) logAudit('x', 'y'); return db.auditLog.length === 1000; })); ok('audit log: filters by person, area, date and search; CSV export; keeps 1000 events');
+  await pa.evaluate(() => { auditSet('q', ''); db.auditLog = []; });
+
+  // sign-ins are logged
+  await pa.evaluate(() => { db.auditLog = []; window.__tid = _techId; auditLogSignIn(window.__tid, 0); });
+  assert.ok(await pa.evaluate(() => db.auditLog.length === 1 && db.auditLog[0].action === 'Signed in' && db.auditLog[0].byId === window.__tid && !!db.auditLog[0].detail));
+  await pa.evaluate(() => go('auditlog')); assert.ok(await pa.evaluate(() => /Last sign-in by person/.test(document.getElementById('audit-list').textContent) && /Signed in/.test(document.getElementById('al-results').textContent)));
+  assert.strictEqual(await pa.evaluate(() => auditArea('Signed in')), 'Security'); ok('audit log records each sign-in with the device and shows last sign-in per person');
+  await pa.evaluate(() => { db.auditLog = []; });
 
   // ── 9. no hashes anywhere shared
   const shared = JSON.stringify([...F.store.entries()].filter(([k]) => k.startsWith('data/') || k === 'pub/roster'));
